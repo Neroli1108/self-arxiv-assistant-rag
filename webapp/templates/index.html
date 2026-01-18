@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>arXiv Assistant - AI Research Q&A</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1e3a5f 0%, #2d5a87 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .header h1 { color: white; font-size: 24px; display: flex; align-items: center; gap: 12px; }
+        .header-right { display: flex; align-items: center; gap: 16px; }
+        .header .stats { color: rgba(255, 255, 255, 0.8); font-size: 14px; }
+
+        .user-menu { display: flex; align-items: center; gap: 12px; }
+        .username {
+            color: white; font-weight: 500;
+            background: rgba(255,255,255,0.15);
+            padding: 6px 12px; border-radius: 20px;
+        }
+
+        .logout-btn, .login-link {
+            background: rgba(255,255,255,0.2);
+            border: 1px solid rgba(255,255,255,0.3);
+            color: white; padding: 6px 14px; border-radius: 6px;
+            cursor: pointer; font-size: 13px; text-decoration: none;
+            transition: background 0.2s;
+        }
+        .logout-btn:hover, .login-link:hover { background: rgba(255,255,255,0.3); }
+
+        .container {
+            flex: 1; max-width: 900px; width: 100%;
+            margin: 0 auto; padding: 24px;
+            display: flex; flex-direction: column;
+        }
+
+        .chat-container {
+            flex: 1; background: white; border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+
+        .messages {
+            flex: 1; padding: 24px; overflow-y: auto;
+            display: flex; flex-direction: column; gap: 16px;
+        }
+
+        .message { display: flex; gap: 12px; animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .message.user { flex-direction: row-reverse; }
+
+        .avatar {
+            width: 36px; height: 36px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 18px; flex-shrink: 0;
+        }
+        .message.assistant .avatar { background: linear-gradient(135deg, #3b82f6, #8b5cf6); }
+        .message.user .avatar { background: linear-gradient(135deg, #10b981, #34d399); }
+
+        .message-content {
+            max-width: 70%; padding: 12px 16px;
+            border-radius: 16px; line-height: 1.5;
+        }
+        .message.assistant .message-content {
+            background: #f3f4f6; border-bottom-left-radius: 4px; max-width: 85%;
+        }
+        .message.user .message-content {
+            background: #3b82f6; color: white; border-bottom-right-radius: 4px;
+        }
+
+        .message-content p { margin-bottom: 8px; }
+        .message-content p:last-child { margin-bottom: 0; }
+        .message-content code {
+            background: rgba(0, 0, 0, 0.1); padding: 2px 6px;
+            border-radius: 4px; font-family: 'Monaco', monospace; font-size: 0.9em;
+        }
+        .message-content pre {
+            background: #1e293b; color: #e2e8f0; padding: 12px;
+            border-radius: 8px; overflow-x: auto; margin: 8px 0;
+        }
+        .message-content pre code { background: none; padding: 0; }
+
+        .sources { margin-top: 12px; padding-top: 12px; border-top: 1px solid #e5e7eb; }
+        .sources-title { font-size: 12px; color: #6b7280; margin-bottom: 8px; font-weight: 600; }
+        .source-link {
+            display: inline-block; background: #dbeafe; color: #1d4ed8;
+            padding: 4px 10px; border-radius: 12px; font-size: 12px;
+            text-decoration: none; margin: 2px 4px 2px 0; transition: background 0.2s;
+        }
+        .source-link:hover { background: #bfdbfe; }
+
+        .input-area {
+            padding: 16px 24px; background: #f8fafc;
+            border-top: 1px solid #e5e7eb; display: flex; gap: 12px;
+        }
+        .input-wrapper { flex: 1; position: relative; }
+
+        #message-input {
+            width: 100%; padding: 14px 16px;
+            border: 2px solid #e5e7eb; border-radius: 12px;
+            font-size: 15px; outline: none; transition: border-color 0.2s;
+        }
+        #message-input:focus { border-color: #3b82f6; }
+        #message-input::placeholder { color: #9ca3af; }
+
+        .send-btn {
+            padding: 14px 24px;
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+            color: white; border: none; border-radius: 12px;
+            font-size: 15px; font-weight: 600; cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .send-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4); }
+        .send-btn:disabled { background: #9ca3af; cursor: not-allowed; transform: none; box-shadow: none; }
+
+        .clear-btn {
+            padding: 14px 16px; background: #f3f4f6; color: #4b5563;
+            border: none; border-radius: 12px; font-size: 14px;
+            cursor: pointer; transition: background 0.2s;
+        }
+        .clear-btn:hover { background: #e5e7eb; }
+
+        .typing-indicator { display: flex; gap: 4px; padding: 12px 16px; }
+        .typing-indicator span {
+            width: 8px; height: 8px; background: #9ca3af;
+            border-radius: 50%; animation: bounce 1.4s infinite ease-in-out;
+        }
+        .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+        .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes bounce {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+
+        .welcome { text-align: center; padding: 60px 40px; color: #6b7280; }
+        .welcome h2 { font-size: 24px; color: #1f2937; margin-bottom: 12px; }
+        .welcome p { margin-bottom: 24px; }
+
+        .examples { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+        .example-btn {
+            padding: 8px 16px; background: #f3f4f6;
+            border: 1px solid #e5e7eb; border-radius: 20px;
+            font-size: 13px; cursor: pointer; transition: all 0.2s;
+        }
+        .example-btn:hover { background: #e5e7eb; border-color: #d1d5db; }
+
+        .markdown-content h1, .markdown-content h2, .markdown-content h3 {
+            margin-top: 16px; margin-bottom: 8px; color: #1e3a5f;
+        }
+        .markdown-content h2 { font-size: 18px; border-bottom: 2px solid #3b82f6; padding-bottom: 4px; }
+        .markdown-content h3 { font-size: 16px; }
+        .markdown-content ul, .markdown-content ol { margin-left: 20px; margin-bottom: 12px; }
+        .markdown-content li { margin-bottom: 6px; }
+        .markdown-content strong { font-weight: 600; }
+        .markdown-content table {
+            width: 100%; border-collapse: collapse; margin: 16px 0;
+            font-size: 13px; background: white; border-radius: 8px;
+            overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .markdown-content thead { background: linear-gradient(135deg, #1e3a5f, #2d5a87); color: white; }
+        .markdown-content th {
+            padding: 12px 16px; text-align: left; font-weight: 600;
+            font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;
+        }
+        .markdown-content td { padding: 12px 16px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+        .markdown-content tbody tr:hover { background: #f8fafc; }
+        .markdown-content tbody tr:last-child td { border-bottom: none; }
+        .markdown-content blockquote {
+            border-left: 4px solid #3b82f6; padding: 12px 16px;
+            margin: 16px 0; background: #eff6ff; border-radius: 0 8px 8px 0; color: #1e40af;
+        }
+        .markdown-content hr { border: none; border-top: 2px solid #e5e7eb; margin: 24px 0; }
+        .markdown-content p { margin-bottom: 12px; line-height: 1.7; }
+        .markdown-content a { color: #2563eb; text-decoration: none; }
+        .markdown-content a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>arXiv Assistant</h1>
+        <div class="header-right">
+            {% if user %}
+            <div class="user-menu">
+                <span class="username">{{ user.username }}</span>
+                <button class="logout-btn" onclick="handleLogout()">Logout</button>
+            </div>
+            {% else %}
+            <a href="/login" class="login-link">Login / Sign Up</a>
+            {% endif %}
+            <div class="stats">
+                <span id="papers-count">{{ papers_count }}</span> papers indexed
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="chat-container">
+            <div class="messages" id="messages">
+                {% if user and greeting %}
+                <div class="message assistant" id="greeting-message">
+                    <div class="avatar">🤖</div>
+                    <div class="message-content">
+                        <div class="markdown-content" id="greeting-content"></div>
+                    </div>
+                </div>
+                <div class="examples-container" style="padding: 0 20px 20px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;">
+                    <button class="example-btn" onclick="askExample(this)">What are the latest advances in LLM inference?</button>
+                    <button class="example-btn" onclick="askExample(this)">Compare distributed training approaches</button>
+                    <button class="example-btn" onclick="askExample(this)">Explain transformer improvements</button>
+                </div>
+                {% else %}
+                <div class="welcome">
+                    <h2>Welcome to arXiv Assistant</h2>
+                    <p>Ask questions about AI, ML, and systems research papers</p>
+                    <div class="examples">
+                        <button class="example-btn" onclick="askExample(this)">What are the latest advances in LLM inference optimization?</button>
+                        <button class="example-btn" onclick="askExample(this)">Compare different approaches to distributed training</button>
+                        <button class="example-btn" onclick="askExample(this)">Explain transformer architecture improvements</button>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="input-area">
+                <button class="clear-btn" onclick="clearChat()">Clear</button>
+                <div class="input-wrapper">
+                    <input type="text" id="message-input" placeholder="Ask about research papers..." onkeypress="handleKeyPress(event)">
+                </div>
+                <button class="send-btn" id="send-btn" onclick="sendMessage()">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const messagesDiv = document.getElementById('messages');
+        const messageInput = document.getElementById('message-input');
+        const sendBtn = document.getElementById('send-btn');
+        let isFirstMessage = {% if user and greeting %}false{% else %}true{% endif %};
+
+        marked.setOptions({ breaks: true, gfm: true, headerIds: false, mangle: false });
+
+        function parseMarkdown(text) {
+            try {
+                return '<div class="markdown-content">' + marked.parse(text) + '</div>';
+            } catch (e) {
+                return '<div class="markdown-content"><p>' + text.replace(/\n/g, '<br>') + '</p></div>';
+            }
+        }
+
+        function addMessage(content, role, sources = []) {
+            if (isFirstMessage) { messagesDiv.innerHTML = ''; isFirstMessage = false; }
+
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${role}`;
+
+            const avatar = document.createElement('div');
+            avatar.className = 'avatar';
+            avatar.textContent = role === 'user' ? '👤' : '🤖';
+
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'message-content';
+
+            if (role === 'assistant') {
+                contentDiv.innerHTML = parseMarkdown(content);
+                if (sources && sources.length > 0) {
+                    const sourcesDiv = document.createElement('div');
+                    sourcesDiv.className = 'sources';
+                    sourcesDiv.innerHTML = '<div class="sources-title">Sources</div>';
+                    sources.forEach(source => {
+                        const link = document.createElement('a');
+                        link.className = 'source-link';
+                        link.href = source.url;
+                        link.target = '_blank';
+                        link.textContent = source.arxiv_id;
+                        link.title = source.title;
+                        sourcesDiv.appendChild(link);
+                    });
+                    contentDiv.appendChild(sourcesDiv);
+                }
+            } else {
+                contentDiv.textContent = content;
+            }
+
+            messageDiv.appendChild(avatar);
+            messageDiv.appendChild(contentDiv);
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function addTypingIndicator() {
+            const indicator = document.createElement('div');
+            indicator.className = 'message assistant';
+            indicator.id = 'typing-indicator';
+            indicator.innerHTML = `
+                <div class="avatar">🤖</div>
+                <div class="message-content">
+                    <div class="typing-indicator"><span></span><span></span><span></span></div>
+                </div>
+            `;
+            messagesDiv.appendChild(indicator);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function removeTypingIndicator() {
+            const indicator = document.getElementById('typing-indicator');
+            if (indicator) indicator.remove();
+        }
+
+        async function sendMessage() {
+            const message = messageInput.value.trim();
+            if (!message) return;
+
+            addMessage(message, 'user');
+            messageInput.value = '';
+            sendBtn.disabled = true;
+            addTypingIndicator();
+
+            try {
+                const response = await fetch('/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message })
+                });
+                removeTypingIndicator();
+
+                if (response.ok) {
+                    const data = await response.json();
+                    addMessage(data.answer, 'assistant', data.sources);
+                    document.getElementById('papers-count').textContent = data.papers_count;
+                } else {
+                    const error = await response.json();
+                    addMessage('Error: ' + (error.detail || 'Something went wrong'), 'assistant');
+                }
+            } catch (error) {
+                removeTypingIndicator();
+                addMessage('Error: Could not connect to server', 'assistant');
+            }
+
+            sendBtn.disabled = false;
+            messageInput.focus();
+        }
+
+        async function clearChat() {
+            try { await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: '', clear_history: true }) }); } catch (e) {}
+            messagesDiv.innerHTML = `
+                <div class="welcome">
+                    <h2>Welcome to arXiv Assistant</h2>
+                    <p>Ask questions about AI, ML, and systems research papers</p>
+                    <div class="examples">
+                        <button class="example-btn" onclick="askExample(this)">What are the latest advances in LLM inference?</button>
+                        <button class="example-btn" onclick="askExample(this)">Compare distributed training approaches</button>
+                        <button class="example-btn" onclick="askExample(this)">Explain transformer improvements</button>
+                    </div>
+                </div>
+            `;
+            isFirstMessage = true;
+        }
+
+        function askExample(btn) { messageInput.value = btn.textContent; sendMessage(); }
+        function handleKeyPress(event) { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(); } }
+
+        async function handleLogout() {
+            try { await fetch('/api/logout', { method: 'POST' }); window.location.reload(); } catch (e) { console.error('Logout error:', e); }
+        }
+
+        {% if user and greeting %}
+        const greetingText = {{ greeting | tojson | safe }};
+        const greetingContent = document.getElementById('greeting-content');
+        if (greetingContent && greetingText) { greetingContent.innerHTML = marked.parse(greetingText); }
+        {% endif %}
+
+        messageInput.focus();
+    </script>
+</body>
+</html>

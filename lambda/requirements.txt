@@ -1,0 +1,2 @@
+# Lambda dependencies
+# Note: boto3 is pre-installed in Lambda runtime

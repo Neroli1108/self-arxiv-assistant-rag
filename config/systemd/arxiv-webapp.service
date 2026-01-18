@@ -1,0 +1,23 @@
+[Unit]
+Description=arXiv Assistant Web Application
+After=network.target
+
+[Service]
+Type=simple
+User=ec2-user
+WorkingDirectory=/home/ec2-user/webapp
+
+# Environment variables - override with /etc/default/arxiv-webapp
+EnvironmentFile=-/etc/default/arxiv-webapp
+Environment="PATH=/home/ec2-user/.local/bin:/usr/local/bin:/usr/bin:/bin"
+
+ExecStart=/home/ec2-user/.local/bin/uvicorn app:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+
+# Security hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
